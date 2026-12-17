@@ -1,4 +1,4 @@
-import { transaction, type Pool } from '../shared/db.ts';
+import { isConnectionFatal, transaction, type Pool } from '../shared/db.ts';
 import type { OperatorEvent } from '../shared/operatorTypes.ts';
 import { applyOperatorPayment } from './topups.ts';
 import { describeError } from '../shared/errors.ts';
@@ -36,6 +36,7 @@ export async function processNextEvent(pool: Pool): Promise<boolean> {
         [event.id, result],
       );
     } catch (error) {
+      if (isConnectionFatal(error)) throw error;
       await client.query('ROLLBACK TO SAVEPOINT apply');
       await client.query(
         `UPDATE webhook_events SET

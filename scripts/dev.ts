@@ -1,10 +1,26 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import pg from 'pg';
 import { operatorConfig, shopConfig } from '../src/shared/config.ts';
-import { isPortOpen, startPostgres } from './postgres.ts';
+import { isPortOpen } from './postgres.ts';
 
 const POSTGRES_PORT = 54329;
 let stopPostgres = async () => {};
+
+async function startLocalPostgres(): Promise<string> {
+  const server = spawn(process.execPath, ['scripts/postgres-server.ts', '.data/postgres', String(POSTGRES_PORT)], {
+    detached: true,
+    stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+  });
+  const exited = new Promise<void>((done) => server.once('exit', () => done()));
+  stopPostgres = async () => {
+    server.kill('SIGTERM');
+    await exited;
+  };
+  return new Promise((done, fail) => {
+    server.once('message', (message) => done((message as { url: string }).url));
+    server.once('exit', () => fail(new Error('Local PostgreSQL did not start')));
+  });
+}
 
 const { port: shopPort } = shopConfig();
 const { port: operatorPort } = operatorConfig();
@@ -22,10 +38,9 @@ if (!databaseUrl) {
     console.log(`Using PostgreSQL that already runs on port ${POSTGRES_PORT}`);
   } else {
     console.log('Starting local PostgreSQL, the first start takes a few seconds');
-    const postgres = await startPostgres('.data/postgres', POSTGRES_PORT, true);
-    stopPostgres = postgres.stop;
-    databaseUrl = postgres.url('payments');
-    const admin = new pg.Client({ connectionString: postgres.url('postgres') });
+    const serverUrl = await startLocalPostgres();
+    databaseUrl = `${serverUrl}payments`;
+    const admin = new pg.Client({ connectionString: `${serverUrl}postgres` });
     await admin.connect();
     const existing = await admin.query(`SELECT 1 FROM pg_database WHERE datname = 'payments'`);
     if (existing.rowCount === 0) await admin.query('CREATE DATABASE payments');

@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Client, Pool } from '../shared/db.ts';
 import type { OperatorPayment, Simulation } from '../shared/operatorTypes.ts';
 import type { OperatorClient } from './operatorClient.ts';
@@ -23,6 +24,8 @@ export interface Topup {
 const COLUMNS = `id, customer_id, amount, currency, status, failure_reason, operator_payment_id,
   resolved_by, created_at, resolved_at`;
 
+const REGISTER_BUDGET_MS = 4_000;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export function isTopupReference(reference: string): boolean {
@@ -45,34 +48,51 @@ export async function startTopup(
      RETURNING ${COLUMNS}`,
     [input.customerId, input.amount, input.idempotencyKey],
   );
-  const created = inserted.rows[0];
-  if (!created) {
+  let topup = inserted.rows[0];
+  if (!topup) {
     const existing = await pool.query<Topup>(
       `SELECT ${COLUMNS} FROM topups WHERE customer_id = $1 AND idempotency_key = $2`,
       [input.customerId, input.idempotencyKey],
     );
-    const topup = existing.rows[0]!;
-    return { topup, conflict: topup.amount !== input.amount };
+    topup = existing.rows[0]!;
+    if (topup.amount !== input.amount) return { topup, conflict: true };
+    if (topup.status !== 'created') return { topup, conflict: false };
   }
 
   try {
-    const payment = await operator.createPayment({
-      reference: created.id,
-      amount: created.amount,
-      currency: created.currency,
-      simulation: input.simulation,
-    });
+    const payment = await registerPayment(operator, topup, input.simulation);
     await pool.query(
       `UPDATE topups SET
          operator_payment_id = $2,
          status = CASE WHEN status = 'created' THEN 'pending' ELSE status END
        WHERE id = $1 AND operator_payment_id IS NULL`,
-      [created.id, payment.id],
+      [topup.id, payment.id],
     );
   } catch (error) {
-    console.warn(`Top-up ${created.id} is left for reconciliation:`, describeError(error));
+    console.warn(`Top-up ${topup.id} is left for reconciliation:`, describeError(error));
   }
-  return { topup: (await getTopup(pool, created.id))!, conflict: false };
+  return { topup: (await getTopup(pool, topup.id))!, conflict: false };
+}
+
+async function registerPayment(
+  operator: OperatorClient,
+  topup: Topup,
+  simulation?: Partial<Simulation>,
+): Promise<OperatorPayment> {
+  const deadline = Date.now() + REGISTER_BUDGET_MS;
+  for (let delay = 250; ; delay *= 2) {
+    try {
+      return await operator.createPayment({
+        reference: topup.id,
+        amount: topup.amount,
+        currency: topup.currency,
+        simulation,
+      });
+    } catch (error) {
+      if (Date.now() + delay > deadline) throw error;
+      await sleep(delay);
+    }
+  }
 }
 
 export async function applyOperatorPayment(

@@ -108,6 +108,21 @@ test('ответ оператора на создание платежа пот�
   assert.equal(await world.balance(customer), 10_000);
 });
 
+test('короткий сбой оператора при создании платежа незаметен покупателю', async () => {
+  const customer = await world.customer();
+  let calls = 0;
+  const flaky: OperatorClient = {
+    ...world.operator,
+    createPayment: (input) => {
+      calls += 1;
+      return calls <= 2 ? unavailable() : world.operator.createPayment(input);
+    },
+  };
+  await startTopup(world.shopPool, flaky, { customerId: customer, amount: 10_000, idempotencyKey: randomUUID() });
+  assert.equal(calls, 3);
+  await waitFor(async () => (await world.balance(customer)) === 10_000);
+});
+
 test('пополнение, о котором оператор не знает, закрывается после срока ожидания', async () => {
   const customer = await world.customer();
   const offline: OperatorClient = { ...world.operator, createPayment: unavailable };

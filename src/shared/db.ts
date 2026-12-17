@@ -17,10 +17,18 @@ export function createPool(databaseUrl: string, schema: string, max: number): Po
     connectionString: databaseUrl,
     max,
     connectionTimeoutMillis: 5_000,
-    options: `-c search_path=${schema} -c lock_timeout=10000 -c statement_timeout=30000`,
+    query_timeout: 12_000,
+    keepAlive: true,
+    options: `-c search_path=${schema} -c lock_timeout=5000 -c statement_timeout=10000`,
   });
+  pool.on('connect', (client) => client.on('error', () => {}));
   pool.on('error', (error) => console.error('Idle database connection failed:', describeError(error)));
   return pool;
+}
+
+export function isConnectionFatal(error: unknown): boolean {
+  const severity = (error as { severity?: string } | null)?.severity;
+  return severity === 'FATAL' || severity === 'PANIC';
 }
 
 export async function transaction<T>(
@@ -30,17 +38,33 @@ export async function transaction<T>(
 ): Promise<T> {
   const client = await pool.connect();
   let broken: Error | undefined;
-  try {
+  let reportLoss = (_error: Error) => {};
+  const connectionLost = new Promise<never>((_, reject) => {
+    reportLoss = reject;
+  });
+  connectionLost.catch(() => {});
+  const onLost = (error?: Error) => {
+    broken ??= error ?? new Error('Database connection was closed');
+    reportLoss(broken);
+  };
+  client.on('error', onLost);
+  client.on('end', onLost);
+
+  const execute = async () => {
     await client.query(`BEGIN ${mode}`);
     const result = await work(client);
     await client.query('COMMIT');
     return result;
+  };
+  try {
+    return await Promise.race([execute(), connectionLost]);
   } catch (error) {
-    await client.query('ROLLBACK').catch((rollbackError: Error) => {
-      broken = rollbackError;
-    });
+    if (isConnectionFatal(error)) onLost(error as Error);
+    if (!broken) await Promise.race([client.query('ROLLBACK'), connectionLost]).catch(onLost);
     throw error;
   } finally {
+    client.off('error', onLost);
+    client.off('end', onLost);
     client.release(broken);
   }
 }
