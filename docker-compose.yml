@@ -1,0 +1,44 @@
+x-service: &service
+  build: .
+  image: payment-reconciliation
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+x-env: &env
+  DATABASE_URL: postgres://postgres:postgres@postgres:5432/payments
+  OPERATOR_API_KEY: ${OPERATOR_API_KEY:-demo-api-key}
+  WEBHOOK_SECRET: ${WEBHOOK_SECRET:-demo-webhook-secret}
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: payments
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d payments -h 127.0.0.1"]
+      interval: 2s
+      retries: 30
+
+  operator:
+    <<: *service
+    command: ["node", "src/operator/main.ts"]
+    environment:
+      <<: *env
+      WEBHOOK_URL: http://shop:3000/webhooks/operator
+
+  shop:
+    <<: *service
+    command: ["node", "src/shop/main.ts"]
+    environment:
+      <<: *env
+      OPERATOR_URL: http://operator:4000
+    ports:
+      - "${SHOP_PORT:-3000}:3000"
+
+volumes:
+  postgres:

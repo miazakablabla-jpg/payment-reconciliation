@@ -1,0 +1,63 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import pg from 'pg';
+import { operatorConfig, shopConfig } from '../src/shared/config.ts';
+import { isPortOpen, startPostgres } from './postgres.ts';
+
+const POSTGRES_PORT = 54329;
+let stopPostgres = async () => {};
+
+const { port: shopPort } = shopConfig();
+const { port: operatorPort } = operatorConfig();
+for (const port of [shopPort, operatorPort]) {
+  if (await isPortOpen(port)) {
+    console.error(`Port ${port} is busy. Stop the other process or set SHOP_PORT, OPERATOR_PORT, OPERATOR_URL and WEBHOOK_URL.`);
+    process.exit(1);
+  }
+}
+
+let databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) {
+  if (await isPortOpen(POSTGRES_PORT)) {
+    databaseUrl = `postgres://postgres:postgres@localhost:${POSTGRES_PORT}/payments`;
+    console.log(`Using PostgreSQL that already runs on port ${POSTGRES_PORT}`);
+  } else {
+    console.log('Starting local PostgreSQL, the first start takes a few seconds');
+    const postgres = await startPostgres('.data/postgres', POSTGRES_PORT, true);
+    stopPostgres = postgres.stop;
+    databaseUrl = postgres.url('payments');
+    const admin = new pg.Client({ connectionString: postgres.url('postgres') });
+    await admin.connect();
+    const existing = await admin.query(`SELECT 1 FROM pg_database WHERE datname = 'payments'`);
+    if (existing.rowCount === 0) await admin.query('CREATE DATABASE payments');
+    await admin.end();
+  }
+}
+
+const env = { ...process.env, DATABASE_URL: databaseUrl };
+const services: ChildProcess[] = ['src/operator/main.ts', 'src/shop/main.ts'].map((file) =>
+  spawn(process.execPath, [file], { env, stdio: 'inherit' }),
+);
+
+let stopping = false;
+async function shutdown(code: number): Promise<void> {
+  if (stopping) return;
+  stopping = true;
+  await Promise.all(
+    services.map(
+      (service) =>
+        new Promise<void>((done) => {
+          if (service.exitCode !== null || service.signalCode !== null) return done();
+          service.once('exit', () => done());
+          service.kill('SIGTERM');
+        }),
+    ),
+  );
+  await stopPostgres();
+  process.exitCode = code;
+}
+
+for (const service of services) service.once('exit', (code) => void shutdown(code ?? 1));
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.removeAllListeners(signal);
+  process.on(signal, () => void shutdown(0));
+}

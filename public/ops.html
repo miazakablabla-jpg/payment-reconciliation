@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Полка — сверка с оператором</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">Полка</a>
+    <nav>
+      <a href="/">Баланс</a>
+      <a href="/ops.html" aria-current="page">Сверка</a>
+    </nav>
+  </header>
+
+  <main>
+    <p id="alert" class="alert" role="alert" hidden></p>
+    <section class="panel">
+      <div class="heading">
+        <div>
+          <h1>Сверка с оператором</h1>
+          <p id="summary" class="hint"></p>
+        </div>
+        <button id="run" class="primary">Сверить сейчас</button>
+      </div>
+      <p id="run-result" aria-live="polite"></p>
+    </section>
+
+    <section class="panel">
+      <h2>Что нашла сверка</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Время</th><th>Покупатель</th><th>Результат</th><th class="num">Сумма</th><th>Запуск</th><th>Вебхук</th></tr></thead>
+          <tbody id="items"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Последние вебхуки</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Получен</th><th>Событие</th><th class="num">Сумма</th><th class="num">Доставок</th><th>Результат</th></tr></thead>
+          <tbody id="events"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Запуски сверки</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>№</th><th>Начало</th><th>Причина</th><th>Состояние</th><th class="num">Проверено</th><th class="num">Восстановлено</th><th class="num">Требуют внимания</th></tr></thead>
+          <tbody id="runs"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="/ops.js"></script>
+</body>
+</html>

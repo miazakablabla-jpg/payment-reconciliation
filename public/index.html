@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Полка — баланс и заказы</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">Полка</a>
+    <nav>
+      <a href="/" aria-current="page">Баланс</a>
+      <a href="/ops.html">Сверка</a>
+    </nav>
+    <div class="who"><span id="customer"></span><button id="new-customer" class="quiet">Новый покупатель</button></div>
+  </header>
+
+  <main>
+    <p id="alert" class="alert" role="alert" hidden></p>
+    <div class="columns">
+      <section class="panel" aria-labelledby="balance-title">
+        <h1 id="balance-title">Доступный остаток</h1>
+        <p id="balance" class="balance">…</p>
+
+        <form id="topup">
+          <label for="amount">Сумма пополнения, $</label>
+          <input id="amount" inputmode="decimal" autocomplete="off" value="100" required>
+          <div class="chips" role="group" aria-label="Быстрый выбор суммы">
+            <button type="button" data-amount="25">$25</button>
+            <button type="button" data-amount="50">$50</button>
+            <button type="button" data-amount="100">$100</button>
+            <button type="button" data-amount="250">$250</button>
+          </div>
+
+          <label for="card">Тестовая карта</label>
+          <select id="card">
+            <option value="succeeded">•••• 4242 — банк одобрит</option>
+            <option value="failed">•••• 0002 — банк отклонит</option>
+          </select>
+
+          <label for="delivery">Как придёт уведомление оператора</label>
+          <select id="delivery">
+            <option value="normal">Сразу</option>
+            <option value="lost">Потеряется</option>
+            <option value="delayed">Задержится на 60 секунд</option>
+            <option value="duplicate">Придёт три раза</option>
+          </select>
+
+          <button class="primary" id="topup-submit">Пополнить баланс</button>
+        </form>
+        <div id="topup-state" class="state" aria-live="polite" hidden></div>
+      </section>
+
+      <section class="panel" aria-labelledby="orders-title">
+        <h2 id="orders-title">Заказы</h2>
+        <p class="hint">Отметьте несколько заказов, чтобы отправить запросы на оплату одновременно.</p>
+        <ul id="orders" class="orders"></ul>
+        <button id="pay-selected" class="primary" disabled>Оплатить выбранные</button>
+        <ul id="pay-results" class="results" aria-live="polite"></ul>
+      </section>
+    </div>
+
+    <section class="panel" aria-labelledby="history-title">
+      <h2 id="history-title">История операций</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Время</th><th>Операция</th><th>Состояние</th><th class="num">Изменение</th><th class="num">Остаток после</th></tr></thead>
+          <tbody id="history"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="/shop.js"></script>
+</body>
+</html>
