@@ -10,6 +10,7 @@
     "dev": "node scripts/dev.ts",
     "start:shop": "node src/shop/main.ts",
     "start:operator": "node src/operator/main.ts",
+    "start": "node src/start-all.ts",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/test.ts",
     "test:crash": "node scripts/test.ts test/crash.test.ts",
